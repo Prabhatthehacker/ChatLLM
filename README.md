@@ -14,7 +14,9 @@ Website and mobile-app creation or deployment are intentionally excluded. The as
 
 ## Configure the model
 
-Set `OPENAI_API_KEY` before starting the program, or enter a provider key in **Settings**. Keys entered in the UI are kept in memory for the current run. The API base URL, model name, MCP server definitions, and workspace folder are saved under `~/.chat-llm/settings.json`.
+On first use, the app asks for your model-provider API key and saves it in the current Windows user's Credential Manager. You can also update it in **Settings**. The key is not stored in the source tree or `settings.json`. The API base URL, model name, MCP server definitions, and workspace folder are saved under `~/.chat-llm/settings.json`. Setting `OPENAI_API_KEY` in the process environment overrides the saved key.
+
+Do not add a personal model API key as a GitHub Actions secret for this desktop build. Build secrets exist only on the GitHub runner; putting one into the executable would let anyone who receives that executable recover and use the key. The executable needs each user to provide their own key, then keeps it in that user's Windows credential vault.
 
 The default model is `gpt-6.2-astra`, which supports Chat Completions and function calling according to the [model documentation](https://developers.openai.com/api/docs/models/gpt-6.2-astra). Select any model supported by the API provider you configure. API usage may incur charges from that provider. Prompts and any file content included in a request are sent to that provider.
 
@@ -70,7 +72,7 @@ Set `GITHUB_PERSONAL_ACCESS_TOKEN` in the environment before launching Chat LLM.
 2. Open **Actions → Build Chat LLM (Windows)** and run the workflow, or push to `main`.
 3. Download `Chat-LLM-Windows` from that workflow run's **Artifacts** area.
 
-The workflow installs CPU PyTorch and Drawable's inference packages, so the build may take a long time and produce a large executable. This source project has not been built or tested as a Windows executable in the current environment.
+The workflow builds one `ChatLLM.exe` on `windows-latest`. PyInstaller bundles the Python runtime, packages, and app code, so users do not need to install Python separately. The first run still needs an internet connection for the model API and the user's own API key. Drawable may separately download image-model weights on first use.
 
 ## APK question
 
@@ -78,4 +80,4 @@ An APK can technically be built when Android source code, the Android SDK, Gradl
 
 ## Limits
 
-The desktop app is an early-stage source project, not a complete copy of Claude Code or Manus. Chat and Dev need a compatible model API. Web research uses public DuckDuckGo HTML results and public webpage text extraction; it is not a full browser. File writes and shell commands are confirmed, but the terminal is not sandboxed. No Releases, websites, mobile apps, or cloud deployments are created by this workflow.
+The desktop app is an early-stage source project, not a complete copy of Claude Code or Manus. Chat and Dev need a compatible model API. Web research uses public DuckDuckGo results with a Bing fallback and public webpage text extraction; it is not a full browser. File writes and shell commands are confirmed, but the terminal is not sandboxed. No Releases, websites, mobile apps, or cloud deployments are created by this workflow.

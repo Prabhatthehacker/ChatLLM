@@ -36,6 +36,8 @@ jobs:
             --collect-data diffusers `
             --collect-data transformers `
             --collect-all pptx `
+            --collect-all keyring `
+            --collect-submodules keyring.backends `
             --recursive-copy-metadata diffusers `
             --recursive-copy-metadata transformers `
             --recursive-copy-metadata huggingface_hub `

@@ -6,6 +6,7 @@ from tkinter import ttk, messagebox, simpledialog, filedialog
 from mcp_runtime import McpProcess
 from slide_tools import create_deck
 from web_tools import web_search, fetch_page
+from credentials import load_api_key, save_api_key
 
 APP_DIR = Path.home() / ".chat-llm"
 APP_DIR.mkdir(exist_ok=True)
@@ -39,7 +40,7 @@ def chat_completion(messages,cfg,token,tools=None):
 
 class ChatLLM:
     def __init__(self,root):
-        self.root,self.cfg=root,settings_read(); self.token=os.environ.get("OPENAI_API_KEY","")
+        self.root,self.cfg=root,settings_read(); self.token=load_api_key()
         self.mode="Chat"; self.history={"Chat":[],"Dev":[]}; self.events=queue.Queue(); self.busy=False; self.mcp_sessions={}
         root.title("Chat LLM"); root.geometry("1100x760"); root.minsize(780,540)
         self._ui(); self._show_mode(); root.after(100,self._drain); root.protocol("WM_DELETE_WINDOW",self.close)
@@ -67,6 +68,16 @@ class ChatLLM:
         if self.busy:return
         prompt=self.entry.get("1.0","end").strip()
         if not prompt:return
+        if not self.token:
+            entered=simpledialog.askstring("API key required","Enter your model provider API key. It will be saved in this Windows user's Credential Manager, not in GitHub or the app files:",show="•",parent=self.root)
+            if not entered:return
+            self.token=entered.strip()
+            try:
+                save_api_key(self.token)
+                messagebox.showinfo("API key saved","Your API key is saved in Windows Credential Manager on this PC.",parent=self.root)
+            except Exception as e:
+                messagebox.showwarning("Key kept for this session",f"The API key could not be saved securely. It will only be kept until Chat LLM closes.\n\n{e}",parent=self.root)
+            if not self.token:return
         self.entry.delete("1.0","end"); self.history[self.mode].append(("user",prompt)); self._show_mode(); self.busy=True; self.send_btn.configure(state="disabled"); self.status.configure(text="Working…")
         threading.Thread(target=self._work,args=(self.mode,),daemon=True).start()
     def _ask(self,title,detail):
@@ -153,7 +164,7 @@ class ChatLLM:
         frame=ttk.Frame(win,padding=14); frame.pack(fill="both",expand=True)
         ttk.Label(frame,text="OpenAI-compatible API base URL").pack(anchor="w"); url=tk.Entry(frame); url.insert(0,self.cfg.get("base_url",DEFAULTS["base_url"])); url.pack(fill="x",pady=(2,10))
         ttk.Label(frame,text="Model name").pack(anchor="w"); model=tk.Entry(frame); model.insert(0,self.cfg.get("model",DEFAULTS["model"])); model.pack(fill="x",pady=(2,10))
-        ttk.Label(frame,text="Session API key (not saved; blank keeps current/environment key)").pack(anchor="w"); key=tk.Entry(frame,show="•"); key.pack(fill="x",pady=(2,10))
+        ttk.Label(frame,text="Update API key (saved in Windows Credential Manager on this PC)").pack(anchor="w"); key=tk.Entry(frame,show="•"); key.pack(fill="x",pady=(2,10))
         ttk.Label(frame,text="MCP servers JSON (servers disabled unless enabled:true; every launch and tool call requires approval)").pack(anchor="w")
         ttk.Label(frame,text='Example: {"filesystem":{"command":"npx","args":["-y","@modelcontextprotocol/server-filesystem","C:\\\\Projects"],"enabled":false}}',wraplength=670).pack(anchor="w",pady=(2,4))
         config=tk.Text(frame,height=16,wrap="none"); config.insert("1.0",json.dumps(self.cfg.get("mcp_servers",{}),indent=2)); config.pack(fill="both",expand=True)
@@ -162,7 +173,10 @@ class ChatLLM:
             except Exception as e:messagebox.showerror("Invalid MCP JSON",str(e),parent=win); return
             self.cfg.update(base_url=url.get().strip(),model=model.get().strip(),mcp_servers=mcp)
             SETTINGS.write_text(json.dumps(self.cfg,indent=2),encoding="utf-8")
-            if key.get():self.token=key.get().strip()
+            if key.get():
+                self.token=key.get().strip()
+                try:save_api_key(self.token)
+                except Exception as e:messagebox.showerror("Could not save API key",f"The key is set for this run only.\n\n{e}",parent=win)
             win.destroy(); self._show_mode()
         buttons=ttk.Frame(frame); buttons.pack(fill="x",pady=(8,0)); ttk.Button(buttons,text="Save",command=save).pack(side="right"); ttk.Button(buttons,text="Cancel",command=win.destroy).pack(side="right",padx=6)
     def choose_workspace(self):

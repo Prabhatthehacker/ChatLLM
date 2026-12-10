@@ -1,4 +1,6 @@
 # The Chat/Dev shell and web research use the Python standard library.
+# Save the model API key in the Windows user's Credential Manager.
+keyring
 # Editable PowerPoint export:
 python-pptx
 # Drawable image generation optional dependencies:
