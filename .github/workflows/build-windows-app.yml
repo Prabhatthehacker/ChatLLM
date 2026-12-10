@@ -57,10 +57,28 @@ jobs:
         run: |
           if (-not (Test-Path dist/ChatLLM.exe)) { throw 'ChatLLM.exe was not built' }
           Write-Host ("ChatLLM.exe size: {0:N0} MB" -f ((Get-Item dist/ChatLLM.exe).Length / 1MB))
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress -y
+      - name: Create Program Files installer
+        shell: pwsh
+        run: |
+          $compiler = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $compiler)) { throw "Inno Setup compiler not found at $compiler" }
+          & $compiler .github/installers/ChatLLM.iss
+          if (-not (Test-Path installer-output/ChatLLM-Setup.exe)) { throw 'ChatLLM-Setup.exe was not created' }
+          Write-Host ("Installer size: {0:N0} MB" -f ((Get-Item installer-output/ChatLLM-Setup.exe).Length / 1MB))
       - name: Upload executable as workflow artifact (no Releases)
         uses: actions/upload-artifact@v4
         with:
           name: Chat-LLM-Windows
           path: dist/ChatLLM.exe
+          compression-level: 0
+          retention-days: 14
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chat-LLM-Windows-Installer
+          path: installer-output/ChatLLM-Setup.exe
           compression-level: 0
           retention-days: 14

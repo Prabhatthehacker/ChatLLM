@@ -70,9 +70,9 @@ Set `GITHUB_PERSONAL_ACCESS_TOKEN` in the environment before launching Chat LLM.
 
 1. Push the project to a GitHub repository.
 2. Open **Actions → Build Chat LLM (Windows)** and run the workflow, or push to `main`.
-3. Download `Chat-LLM-Windows` from that workflow run's **Artifacts** area.
+3. Download `Chat-LLM-Windows-Installer` from the workflow run's **Artifacts** area. The standalone `Chat-LLM-Windows` executable is also available there.
 
-The workflow builds one `ChatLLM.exe` on `windows-latest`. PyInstaller bundles the Python runtime, packages, and app code, so users do not need to install Python separately. The first run still needs an internet connection for the model API and the user's own API key. Drawable may separately download image-model weights on first use.
+Run `ChatLLM-Setup.exe` and approve the Windows administrator prompt. The installer places Chat LLM in `C:\Program Files\Chat LLM`, adds a Start Menu shortcut, and offers an optional desktop shortcut. Windows **Installed apps** can uninstall it later. The installer contains a single-file app with Python, packages, and app code bundled; users do not need to install Python separately. The first run still needs internet access and the user's own model API key. Drawable may separately download image-model weights on first use.
 
 ## APK question
 
