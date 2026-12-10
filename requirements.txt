@@ -1,0 +1,20 @@
+# The Chat/Dev shell and web research use the Python standard library.
+# Editable PowerPoint export:
+python-pptx
+# Drawable image generation optional dependencies:
+opencv-python
+numpy
+Pillow
+diffusers
+transformers
+huggingface_hub
+accelerate
+safetensors
+tokenizers
+requests
+tqdm
+regex
+PyYAML
+filelock
+packaging
+# Install PyTorch separately using the appropriate CPU/CUDA wheel for your system.

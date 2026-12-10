@@ -1,0 +1,64 @@
+name: Build Chat LLM (Windows)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install CPU PyTorch and app dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt pyinstaller
+      - name: Build single-file Windows executable
+        shell: pwsh
+        run: |
+          pyinstaller chat_llm.py --noconfirm --clean --onefile --windowed --name ChatLLM `
+            --icon drawable/Drawable.ico `
+            --add-data "drawable/Drawable.ico;drawable" `
+            --collect-submodules diffusers `
+            --collect-submodules transformers `
+            --collect-data diffusers `
+            --collect-data transformers `
+            --collect-all pptx `
+            --recursive-copy-metadata diffusers `
+            --recursive-copy-metadata transformers `
+            --recursive-copy-metadata huggingface_hub `
+            --recursive-copy-metadata tokenizers `
+            --recursive-copy-metadata safetensors `
+            --recursive-copy-metadata numpy `
+            --recursive-copy-metadata tqdm `
+            --recursive-copy-metadata requests `
+            --recursive-copy-metadata packaging `
+            --recursive-copy-metadata filelock `
+            --recursive-copy-metadata regex `
+            --recursive-copy-metadata pyyaml `
+            --recursive-copy-metadata accelerate `
+            --copy-metadata torch
+      - name: Verify executable exists
+        shell: pwsh
+        run: |
+          if (-not (Test-Path dist/ChatLLM.exe)) { throw 'ChatLLM.exe was not built' }
+          Write-Host ("ChatLLM.exe size: {0:N0} MB" -f ((Get-Item dist/ChatLLM.exe).Length / 1MB))
+      - name: Upload executable as workflow artifact (no Releases)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Chat-LLM-Windows
+          path: dist/ChatLLM.exe
+          compression-level: 0
+          retention-days: 14
