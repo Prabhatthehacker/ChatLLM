@@ -8,6 +8,7 @@ Chat LLM is a Windows desktop assistant with Chat and Dev modes, built-in public
 - **Dev:** workspace file listing, reading, writing, and terminal commands. File writes and terminal commands require an approval dialog. File paths are restricted to the selected workspace.
 - **MCP extensions:** configurable MCP stdio servers. The user must enable each server and approve every launch and tool call. Server credentials can be read from environment variables rather than saved in settings.
 - **Draw:** the supplied Drawable program is retained under `drawable/` and opens from the Chat LLM desktop window.
+- **Conversation history:** searchable Chat and Dev conversations persist locally across app restarts.
 - **Windows build:** the GitHub Actions workflow builds `ChatLLM.exe` and uploads it to the workflow run's **Artifacts** area. It does not publish a Release.
 
 Website and mobile-app creation or deployment are intentionally excluded. The assistant's instructions tell the model not to perform those tasks. It can still discuss general topics or research information about them. There is no browser automation or built-in cloud publishing service in this version.
@@ -66,13 +67,13 @@ Example GitHub MCP server, with its token supplied through the environment inste
 
 Set `GITHUB_PERSONAL_ACCESS_TOKEN` in the environment before launching Chat LLM. Give the token only the repository permissions needed for your task. Review every MCP server and each proposed tool call. MCP servers run as local processes under your Windows user account, so their own actions are subject to their software and permissions.
 
-## Build the Windows executable on GitHub
+## Build the standalone Windows executable on GitHub
 
 1. Push the project to a GitHub repository.
 2. Open **Actions → Build Chat LLM (Windows)** and run the workflow, or push to `main`.
-3. Download `Chat-LLM-Windows-Installer` from the workflow run's **Artifacts** area. The standalone `Chat-LLM-Windows` executable is also available there.
+3. Download `Chat-LLM-Windows` from the workflow run's **Artifacts** area.
 
-Run `ChatLLM-Setup.exe` and approve the Windows administrator prompt. The installer places Chat LLM in `C:\Program Files\Chat LLM`, adds a Start Menu shortcut, and offers an optional desktop shortcut. Windows **Installed apps** can uninstall it later. The installer contains a single-file app with Python, packages, and app code bundled; users do not need to install Python separately. The first run still needs internet access and the user's own model API key. Drawable may separately download image-model weights on first use.
+The artifact contains a single-file `ChatLLM.exe` with Python, packages, and app code bundled. Users do not need to install Python separately. This workflow does not create an installer or publish a Release. The first run still needs internet access and the user's own model API key. Conversation history and settings are saved under the current user's `~/.chat-llm` folder. Drawable may separately download image-model weights on first use.
 
 ## APK question
 
