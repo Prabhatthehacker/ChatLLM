@@ -8,3 +8,7 @@ dist/
 *.spec
 *.exe
 *.pptx
+
+node_modules/
+release/
+dist-electron/

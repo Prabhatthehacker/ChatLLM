@@ -1,84 +1,58 @@
 # Chat LLM
 
-Chat LLM is a Windows desktop assistant with Chat and Dev modes, built-in public-web research, editable PowerPoint creation, configurable MCP servers, and Drawable image generation. It uses a pretrained general-purpose model through an OpenAI-compatible API, then combines that model with tools to search public webpages, work with local project files, and create slide decks. It is a conversational assistant, not a next-word autocomplete interface. Like other generative language models, the underlying model produces text token by token; that is how the model works, not the product's task or interaction style. Chat LLM does not pre-train a foundation model.
+Chat LLM is a Windows desktop assistant built with Electron, TypeScript, React, and Vite. The application has a spacious light interface, persistent local conversation history, separate Chat and Dev modes, optional public-web search with source links, and workspace tools that ask before file writes or shell commands. It uses a model provider and API key supplied by each user. Chat LLM does not train a foundation model.
 
-## Included capabilities
+Website and mobile-app creation, deployment, and browser automation are out of scope. This is a desktop client, not a hosted service or a complete copy of Claude Code or Manus.
 
-- **Chat:** general assistant with tools for public web search, extracting readable text from public webpages, and making editable PowerPoint decks from a structured outline.
-- **Dev:** workspace file listing, reading, writing, and terminal commands. File writes and terminal commands require an approval dialog. File paths are restricted to the selected workspace.
-- **MCP extensions:** configurable MCP stdio servers. The user must enable each server and approve every launch and tool call. Server credentials can be read from environment variables rather than saved in settings.
-- **Draw:** the supplied Drawable program is retained under `drawable/` and opens from the Chat LLM desktop window.
-- **Conversation history:** searchable Chat and Dev conversations persist locally across app restarts.
-- **Windows build:** the GitHub Actions workflow builds `ChatLLM.exe` and uploads it to the workflow run's **Artifacts** area. It does not publish a Release.
+## Requirements and run from source
 
-Website and mobile-app creation or deployment are intentionally excluded. The assistant's instructions tell the model not to perform those tasks. It can still discuss general topics or research information about them. There is no browser automation or built-in cloud publishing service in this version.
+Install Node.js 22 (npm is included). No Python runtime or Python packages are used by this desktop app.
 
-## Configure the model
+```sh
+npm ci
+npm run dev
+```
 
-On first use, the app asks for your model-provider API key and saves it in the current Windows user's Credential Manager. You can also update it in **Settings**. The key is not stored in the source tree or `settings.json`. The API base URL, model name, MCP server definitions, and workspace folder are saved under `~/.chat-llm/settings.json`. Setting `OPENAI_API_KEY` in the process environment overrides the saved key.
+The Vite command serves the renderer; run the Electron shell during local development with `npm run start` after building. To build and check all TypeScript sources:
 
-Do not add a personal model API key as a GitHub Actions secret for this desktop build. Build secrets exist only on the GitHub runner; putting one into the executable would let anyone who receives that executable recover and use the key. The executable needs each user to provide their own key, then keeps it in that user's Windows credential vault.
+```sh
+npm run typecheck
+npm run build
+```
 
-The default model is `gpt-6.2-astra`, which supports Chat Completions and function calling according to the [model documentation](https://developers.openai.com/api/docs/models/gpt-6.2-astra). Select any model supported by the API provider you configure. API usage may incur charges from that provider. Prompts and any file content included in a request are sent to that provider.
-
-## Run from source
-
-Use Python 3.10 or newer with Tkinter installed:
+For a portable x64 Windows executable (not an installer):
 
 ```powershell
-python -m pip install -r requirements.txt
-python chat_llm.py
+npm ci
+npm run dist:win
 ```
 
-For Drawable, install a compatible PyTorch wheel separately. Its first image generation may download model weights and needs internet access and several gigabytes of disk space. The included Drawable source and its license are in `drawable/`.
+The executable is written to `release/ChatLLM.exe`. GitHub Actions runs the same build on `workflow_dispatch` and pushes to `main`, then uploads `ChatLLM.exe` as the `Chat-LLM-Windows` workflow artifact. It does not create an installer, MSI, setup wizard, or GitHub Release. Builds are intended for Windows; packaging was not verified on this non-Windows development host.
 
-## Create a presentation
+## Configure a model
 
-Ask Chat LLM to create a presentation and provide the topic, audience, slide count, and style. The agent creates an editable `.pptx` in the selected workspace after you approve the file creation. The current generator lays out a title slide and content slides with headings and bullet text. It does not yet create custom illustrations, citations, charts, or complex layouts automatically.
+Open **Settings** and enter an OpenAI-compatible API base URL, model identifier, and your own API key. Defaults are `https://api.openai.com/v1` and `gpt-4o-mini`; choose a model supported by your provider. API usage may incur provider charges. Prompts are sent to that provider.
 
-## Configure an MCP server
+The API key is stored separately from settings and encrypted with Electron `safeStorage`, which uses the operating system's credential protection (Windows DPAPI on Windows). It is decrypted in Electron's main process only; the renderer never receives it. If OS secure storage is unavailable, the app refuses to save the key. A blank key field preserves the existing key; remove it using OS credential storage management or replace it with another key. Do not put personal API keys in GitHub Actions: a packaged app must not contain build-time secrets.
 
-Open **Settings** and enter a JSON object in the MCP servers box. Servers stay inactive unless `enabled` is `true`. Each server launch prompts for confirmation. Each tool call also prompts before execution.
+Settings and conversation history live under Electron's per-user application-data directory. History is local plaintext JSON and is not encrypted. Use your provider's privacy and retention settings appropriate to your data.
 
-Example filesystem server:
+## Using the app
 
-```json
-{
-  "filesystem": {
-    "command": "npx",
-    "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\you\\Projects"],
-    "enabled": false
-  }
-}
-```
+- **Chat:** send messages to the configured model. Enter sends; Shift+Enter inserts a line break.
+- **Web search:** enable the Web search control before sending. The app looks up public DuckDuckGo HTML results and supplies the model with result links; the answer shows available sources. Search extraction depends on the provider's public HTML and may return no results or become unavailable. This is not a full browser or general-purpose web-fetch tool.
+- **Dev:** choose a workspace, list and preview text files, and submit file content. Each create/replace operation requires a native confirmation. Shell commands run in the chosen folder only after a separate native confirmation. The terminal is not sandboxed: commands run with the current user's operating-system permissions. Review commands before approving them.
+- **History:** Chat and Dev conversations are persisted locally and can be searched in the sidebar.
 
-Example GitHub MCP server, with its token supplied through the environment instead of settings:
+## Current scope and limitations
 
-```json
-{
-  "github": {
-    "command": "npx",
-    "args": ["-y", "@modelcontextprotocol/server-github"],
-    "env": {"GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_PERSONAL_ACCESS_TOKEN}"},
-    "enabled": false
-  }
-}
-```
+The app implements API-backed text chat, local settings and conversation persistence, DuckDuckGo source lookup, and basic workspace list/read/write/command actions with confirmation on writes and command execution. Workspace paths are checked against the selected folder; use only trusted workspaces and commands. Commands have a two-minute timeout and captured output is limited.
 
-Set `GITHUB_PERSONAL_ACCESS_TOKEN` in the environment before launching Chat LLM. Give the token only the repository permissions needed for your task. Review every MCP server and each proposed tool call. MCP servers run as local processes under your Windows user account, so their own actions are subject to their software and permissions.
+The earlier Python source modules for Drawable image generation, MCP server support, and PowerPoint slide authoring remain in the repository as historical/reference material, but are **not wired into or bundled with the Electron app**. This desktop implementation does not claim those features. It also does not currently include streaming responses, file uploads, provider-specific advanced options, or encrypted conversation history. No Python/Tkinter source or dependency is part of the Electron runtime or Windows build workflow.
 
-## Build the standalone Windows executable on GitHub
+## Repository notes
 
-1. Push the project to a GitHub repository.
-2. Open **Actions → Build Chat LLM (Windows)** and run the workflow, or push to `main`.
-3. Download `Chat-LLM-Windows` from the workflow run's **Artifacts** area.
-
-The artifact contains a single-file `ChatLLM.exe` with Python, packages, and app code bundled. Users do not need to install Python separately. This workflow does not create an installer or publish a Release. The first run still needs internet access and the user's own model API key. Conversation history and settings are saved under the current user's `~/.chat-llm` folder. Drawable may separately download image-model weights on first use.
-
-## APK question
-
-An APK can technically be built when Android source code, the Android SDK, Gradle, and required signing configuration are available. Chat LLM is a Python/Tkinter Windows desktop program, not an Android project, and this repository does not produce APKs.
-
-## Limits
-
-The desktop app is an early-stage source project, not a complete copy of Claude Code or Manus. Chat and Dev need a compatible model API. Web research uses public DuckDuckGo results with a Bing fallback and public webpage text extraction; it is not a full browser. File writes and shell commands are confirmed, but the terminal is not sandboxed. No Releases, websites, mobile apps, or cloud deployments are created by this workflow.
+- `electron/`: privileged main process and narrow context-isolated preload bridge.
+- `src/`: React renderer and styles; it has no direct Node.js or credential access.
+- `branding/`: original Chat LLM icon and wordmark assets.
+- `plugins/`: earlier MCP extension notes; no MCP runtime is included in this Electron implementation.
