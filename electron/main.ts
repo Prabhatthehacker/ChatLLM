@@ -41,6 +41,18 @@ function createWindow() {
 }
 function safeTarget(workspace: string, userPath: string) { const base = path.resolve(workspace); const dest = path.resolve(base, userPath || '.'); if (dest !== base && !dest.startsWith(base + path.sep)) throw new Error('Path is outside the selected workspace.'); return dest; }
 async function verifyInside(workspace: string, target: string) { const base = await fs.realpath(workspace); const real = await fs.realpath(target); if (real !== base && !real.startsWith(base + path.sep)) throw new Error('Resolved path is outside the selected workspace.'); return real; }
+async function ensureWorkspaceParent(workspace: string, parent: string) {
+  const base = await fs.realpath(workspace); const relative = path.relative(base, path.resolve(parent));
+  if (relative.startsWith('..' + path.sep) || relative === '..' || path.isAbsolute(relative)) throw new Error('Path is outside the selected workspace.');
+  let current = base;
+  for (const part of relative.split(path.sep).filter(Boolean)) {
+    current = path.join(current, part);
+    try { const stat = await fs.lstat(current); if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error('Workspace write path contains a non-directory or symbolic link.'); }
+    catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; await fs.mkdir(current); }
+    await verifyInside(workspace, current);
+  }
+  return current;
+}
 async function searchWeb(query: string) {
   const url = 'https://html.duckduckgo.com/html/?q=' + encodeURIComponent(query);
   const resp = await fetch(url, { headers: { 'User-Agent': 'ChatLLM/1.0 (public web research)' }, signal: AbortSignal.timeout(15000) });
@@ -59,14 +71,71 @@ ipcMain.handle('history:get', () => readHistory());
 ipcMain.handle('history:save', (_e, items: Conversation[]) => saveHistory(items));
 ipcMain.handle('workspace:choose', async () => { const r = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? null : r.filePaths[0]; });
 ipcMain.handle('web:search', async (_e, query: string) => searchWeb(query));
-ipcMain.handle('chat:send', async (_e, req: { messages: Message[]; useWeb: boolean }) => {
+ipcMain.handle('chat:send', async (_e, req: { messages: Message[]; useWeb: boolean; mode?: 'Chat' | 'Dev' }) => {
   const config = await readSettings(); const key = await apiKey(); if (!key) throw new Error('Add your API key in Settings before sending a message.');
   const latest = req.messages.filter(m => m.role === 'user').at(-1)?.content || ''; let citations: { title: string; url: string }[] = []; let context = '';
   if (req.useWeb) { citations = await searchWeb(latest); context = citations.length ? `\n\nPublic web search results (cite relevant sources as Markdown links):\n${citations.map(x => `- [${x.title}](${x.url})`).join('\n')}` : '\n\nNo public web results were found.'; }
-  const system = `You are Chat LLM, a helpful desktop assistant. You cannot create websites or mobile apps. ${req.useWeb ? 'Use the provided search results for current facts and cite sources as Markdown links.' : ''}`;
-  const response = await fetch(config.baseUrl + '/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: config.model, messages: [{ role: 'system', content: system }, ...req.messages.map((m, i) => ({ role: m.role, content: i === req.messages.length - 1 ? m.content + context : m.content }))] }), signal: AbortSignal.timeout(180000) });
-  const body = await response.json().catch(() => ({})) as any; if (!response.ok) throw new Error(body?.error?.message || `Model API returned HTTP ${response.status}`);
-  const text = body?.choices?.[0]?.message?.content; if (typeof text !== 'string') throw new Error('The model response did not contain text.'); return { content: text, citations };
+  const isDev = req.mode === 'Dev'; const workspace = path.resolve(config.workspace || os.homedir());
+  const system = isDev
+    ? `You are Chat LLM, a practical coding assistant. Help users inspect, modify, and run code in the selected workspace. Workspace root: ${workspace}. Use the provided workspace tools for all workspace access; never claim to have performed actions unless tool results confirm them. Ask for approval through the tools before every write or command. Keep changes focused and explain results. Do not access files outside the workspace.`
+    : `You are Chat LLM, a helpful desktop assistant. You cannot create websites or mobile apps. ${req.useWeb ? 'Use the provided search results for current facts and cite sources as Markdown links.' : ''}`;
+  const messages: any[] = [{ role: 'system', content: system }, ...req.messages.map((m, i) => ({ role: m.role, content: i === req.messages.length - 1 ? m.content + context : m.content }))];
+  const tools = isDev ? [
+    { type: 'function', function: { name: 'list_workspace_files', description: 'List entries in a workspace directory.', parameters: { type: 'object', properties: { relative_path: { type: 'string', description: 'Directory relative to workspace root; use . for root.' } }, required: ['relative_path'], additionalProperties: false } } },
+    { type: 'function', function: { name: 'read_workspace_file', description: 'Read a UTF-8 workspace file (up to 500 KB).', parameters: { type: 'object', properties: { relative_path: { type: 'string' } }, required: ['relative_path'], additionalProperties: false } } },
+    { type: 'function', function: { name: 'write_workspace_file', description: 'Write or replace a workspace file; always requires user approval.', parameters: { type: 'object', properties: { relative_path: { type: 'string' }, content: { type: 'string' } }, required: ['relative_path', 'content'], additionalProperties: false } } },
+    { type: 'function', function: { name: 'run_workspace_command', description: 'Run a shell command in the workspace; always requires user approval.', parameters: { type: 'object', properties: { command: { type: 'string' } }, required: ['command'], additionalProperties: false } } },
+  ] : undefined;
+  const callModel = async () => {
+    const response = await fetch(config.baseUrl + '/chat/completions', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ model: config.model, messages, ...(tools ? { tools, tool_choice: 'auto' } : {}) }), signal: AbortSignal.timeout(180000) });
+    const body = await response.json().catch(() => ({})) as any; if (!response.ok) throw new Error(body?.error?.message || `Model API returned HTTP ${response.status}`); return body?.choices?.[0]?.message;
+  };
+  let toolRequestCount = 0;
+  for (let round = 0; round < (isDev ? 6 : 1); round++) {
+    const assistant = await callModel(); if (!assistant) throw new Error('The model response did not contain a message.');
+    const calls = isDev && Array.isArray(assistant.tool_calls) ? assistant.tool_calls : [];
+    if (!calls.length) { if (typeof assistant.content !== 'string') throw new Error('The model response did not contain text.'); return { content: assistant.content, citations }; }
+    messages.push(assistant);
+    for (const call of calls.slice(0, Math.max(0, 6 - toolRequestCount))) {
+      toolRequestCount++;
+      let result: unknown;
+      try {
+        const args = JSON.parse(call.function?.arguments || '{}'); const name = call.function?.name;
+        if (name === 'list_workspace_files' || name === 'read_workspace_file') {
+          const rel = args.relative_path; if (typeof rel !== 'string') throw new Error('relative_path must be a string.');
+          const target = safeTarget(workspace, rel); await verifyInside(workspace, target);
+          if (name === 'list_workspace_files') result = (await fs.readdir(target, { withFileTypes: true })).slice(0, 300).map(d => ({ name: d.name, directory: d.isDirectory() }));
+          else { const st = await fs.stat(target); if (st.size > 500000) throw new Error('File exceeds the 500 KB preview limit.'); result = await fs.readFile(target, 'utf8'); }
+        } else if (name === 'write_workspace_file') {
+          if (typeof args.relative_path !== 'string' || typeof args.content !== 'string') throw new Error('relative_path and content must be strings.');
+          const file = safeTarget(workspace, args.relative_path);
+          const answer = await dialog.showMessageBox(win, { type: 'warning', buttons: ['Cancel', 'Write file'], defaultId: 0, cancelId: 0, message: `Allow Chat LLM to create or replace this file?\n\n${file}` });
+          if (answer.response !== 1) result = 'Write canceled by user.';
+          else {
+            const baseReal = await fs.realpath(workspace); const parent = await ensureWorkspaceParent(workspace, path.dirname(file)); const existing = await fs.realpath(file).catch(() => null);
+            if (existing && existing !== baseReal && !existing.startsWith(baseReal + path.sep)) throw new Error('Resolved path is outside the selected workspace.');
+            await fs.writeFile(path.join(parent, path.basename(file)), args.content, 'utf8'); result = 'File written.';
+          }
+        } else if (name === 'run_workspace_command') {
+          if (typeof args.command !== 'string' || !args.command.trim()) throw new Error('command must be a non-empty string.');
+          const cwd = await fs.realpath(workspace);
+          const answer = await dialog.showMessageBox(win, { type: 'warning', buttons: ['Cancel', 'Run command'], defaultId: 0, cancelId: 0, message: 'Allow this command to run in the selected workspace?', detail: args.command });
+          if (answer.response !== 1) result = 'Command canceled by user.';
+          else result = await new Promise<string>((resolve, reject) => {
+            const p = spawn(args.command, { cwd, shell: true, windowsHide: true }); let out = ''; let finished = false;
+            const append = (data: Buffer) => { if (out.length < 20000) out += data.toString().slice(0, 20000 - out.length); };
+            const timer = setTimeout(() => { if (!finished) { finished = true; p.kill(); resolve(`${out}\n[command timed out after 120 seconds; output truncated to 20,000 characters]`); } }, 120000);
+            p.stdout.on('data', append); p.stderr.on('data', append);
+            p.on('close', code => { if (!finished) { finished = true; clearTimeout(timer); resolve(`${out}\n[exit ${code}]`); } });
+            p.on('error', error => { if (!finished) { finished = true; clearTimeout(timer); reject(error); } });
+          });
+        } else throw new Error(`Unknown workspace tool: ${String(name)}`);
+      } catch (error) { result = `Tool error: ${error instanceof Error ? error.message : String(error)}`; }
+      messages.push({ role: 'tool', tool_call_id: call.id, content: typeof result === 'string' ? result : JSON.stringify(result) });
+    }
+    if (toolRequestCount >= 6) return { content: 'I reached the maximum number of workspace tool steps. Please review the actions above and ask me to continue if needed.', citations };
+  }
+  return { content: 'I reached the maximum number of workspace tool steps. Please review the actions above and ask me to continue if needed.', citations };
 });
 ipcMain.handle('dev:list', async (_e, rel: string) => { const s = await readSettings(); const dir = safeTarget(s.workspace || os.homedir(), rel); await verifyInside(s.workspace || os.homedir(), dir); return (await fs.readdir(dir, { withFileTypes: true })).slice(0, 300).map(d => ({ name: d.name, directory: d.isDirectory() })); });
 ipcMain.handle('dev:read', async (_e, rel: string) => { const s = await readSettings(); const file = safeTarget(s.workspace || os.homedir(), rel); await verifyInside(s.workspace || os.homedir(), file); const st = await fs.stat(file); if (st.size > 500000) throw new Error('File exceeds the 500 KB preview limit.'); return fs.readFile(file, 'utf8'); });

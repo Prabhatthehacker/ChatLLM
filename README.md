@@ -1,6 +1,6 @@
 # Chat LLM
 
-Chat LLM is a Windows desktop assistant built with Electron, TypeScript, React, and Vite. The application has a spacious light interface, persistent local conversation history, separate Chat and Dev modes, optional public-web search with source links, and workspace tools that ask before file writes or shell commands. It uses a model provider and API key supplied by each user. Chat LLM does not train a foundation model.
+Chat LLM is a Windows desktop assistant built with Electron, TypeScript, React, and Vite. It has a familiar chat-first interface, a persistent conversation sidebar, separate Chat and Dev modes, optional public-web search with source links, and workspace-aware coding tools that ask before file writes or shell commands. It uses a model provider and API key supplied by each user. Chat LLM does not train a foundation model.
 
 Website and mobile-app creation, deployment, and browser automation are out of scope. This is a desktop client, not a hosted service or a complete copy of Claude Code or Manus.
 
@@ -41,7 +41,7 @@ Settings and conversation history live under Electron's per-user application-dat
 
 - **Chat:** send messages to the configured model. Enter sends; Shift+Enter inserts a line break.
 - **Web search:** enable the Web search control before sending. The app looks up public DuckDuckGo HTML results and supplies the model with result links; the answer shows available sources. Search extraction depends on the provider's public HTML and may return no results or become unavailable. This is not a full browser or general-purpose web-fetch tool.
-- **Dev:** choose a workspace, list and preview text files, and submit file content. Each create/replace operation requires a native confirmation. Shell commands run in the chosen folder only after a separate native confirmation. The terminal is not sandboxed: commands run with the current user's operating-system permissions. Review commands before approving them.
+- **Dev:** ask for coding help directly in the conversation. The assistant can list/read files in the selected workspace and propose/apply focused changes through workspace tools. Every file write and shell command requires a native confirmation dialog. Commands run in the selected folder with the current user's operating-system permissions; they are not sandboxed, so review each command before approving it. The Project files panel is for choosing a workspace and read-only file preview, not for editing the assistant.
 - **History:** Chat and Dev conversations are persisted locally and can be searched in the sidebar.
 
 ## Current scope and limitations
